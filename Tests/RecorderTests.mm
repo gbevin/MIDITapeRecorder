@@ -983,6 +983,32 @@ void driveLoopRecord(RecorderHarness& h, int numCaptures,
 
 #pragma mark Continuous loop record
 
+// a loop recorded once and then left to cycle keeps what was recorded. in 2.0.1 the
+// cycles that followed erased it, so the loop fell silent.
+- (void)testLoopKeepsWhatWasRecordedOnTheFirstCycle {
+    RecorderHarness h;
+    startLoopRecord(h);
+
+    const MidiMessage note = noteOn(kChannel1, kNoteC4, kVelocityOn);
+
+    for (int i = 0; i < 40; ++i) {          // around nine cycles of the loop
+        h.loopBuffer(i == 1, kEventOffset, /*cable*/ 0, note);
+        h.applyScheduledTransitions();
+    }
+
+    [h.recorder(0) setRecord:NO];
+    h.applyScheduledTransitions();
+    h.captureRecording(0);
+
+    const auto recorded = channelOnly(h.recordedMessages(0));
+    NSMutableString* content = [NSMutableString string];
+    for (const auto& m : recorded) {
+        [content appendFormat:@"%02x%02x@%.4f ", m.data[0], m.data[1], m.offsetBeats];
+    }
+    XCTAssertEqual(recorded.size(), 1u,
+        @"the recorded phrase survives the cycles that follow it (got: %@)", content);
+}
+
 // continuous loop record re-records the whole loop window on each cycle: every pass
 // is pinned to the loop start, so an overdub spans the entire window and replaces the
 // previous content across it, including material recorded at the very loop head. uses
